@@ -355,6 +355,22 @@
         "document.getElementById('tour').hidden",
         "document.querySelector('.tab[data-view=hot]').getAttribute('aria-selected') === 'true'"
       ]
+    },
+    {
+      "id": "no-double-tap-zoom",
+      "name": "A quick double tap never zooms the page; pinch still zooms",
+      "reach": "Double-tap any button, tab or card.",
+      "conditions": [
+        "double-tap"
+      ],
+      "steps": [],
+      "expect": [
+        "['q', 'list', 'refresh', 'skin-btn'].every((id) => getComputedStyle(document.getElementById(id)).touchAction === 'manipulation')",
+        "getComputedStyle(document.documentElement).touchAction === 'manipulation'",
+        "getComputedStyle(document.querySelector('#list .card')).touchAction === 'manipulation'",
+        "getComputedStyle(document.querySelector('.tab[data-view=hot]')).touchAction === 'manipulation'",
+        "!/user-scalable=no|maximum-scale/.test(document.querySelector('meta[name=viewport]').content)"
+      ]
     }
   ]
 }
