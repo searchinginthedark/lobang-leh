@@ -1,3 +1,7 @@
+## v2026.12.05
+
+- perf: cold launch paints the cached deals first
+
 ## v2026.12.04
 
 - fix: a quick double tap no longer zooms the page
