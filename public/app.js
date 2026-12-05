@@ -1242,28 +1242,71 @@
   }
 
   // ---------- loading ----------
+  // Raw text of the deals.json now on screen, so a network copy identical to it repaints nothing.
+  var paintedRaw = null;
+  // A changed copy that arrived while a card was zoomed open; render() would drop that card.
+  var pendingRaw = null;
+
+  function parseDeals(raw) {
+    var j = JSON.parse(raw);
+    if (!j || !Array.isArray(j.deals)) throw new Error('Unexpected file format');
+    j.deals = j.deals.filter(function (d) { return d && typeof d === 'object' && typeof d.id === 'string'; });
+    return j;
+  }
+  function paintDeals(j) {
+    data = j;
+    // A new collection means new full texts and vectors: drop the cached ones, re-run any search.
+    details.map = null; details.promise = null;
+    sem.vecs = null; sem.vecsPromise = null; sem.rel = null; sem.relQ = null;
+    semSchedule();
+    renderHeader();
+    renderNewSince();
+    renderChips();
+    render();
+  }
+  // Second paint over an already-shown list: keep the page where the user is. Query, tab, filters
+  // and "Show more" depth live in `state`, which render() reads; only the scroll offset is lost
+  // when the list is rebuilt, so put it back.
+  function repaintKeepingPlace(raw) {
+    if (zoomed) { pendingRaw = raw; return; }
+    var y = window.scrollY;
+    paintDeals(parseDeals(raw));
+    paintedRaw = raw;
+    window.scrollTo(0, y);
+  }
+  new MutationObserver(function () {
+    if (pendingRaw !== null && !zoomed) { var raw = pendingRaw; pendingRaw = null; try { repaintKeepingPlace(raw); } catch (e) { /* keep the older list */ } }
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
   function load() {
     if (loading) return;
     loading = true;
     skeleton();
     var btn = $('refresh');
     btn.disabled = true;
+    var netDone = false;
+    // Cold launch: paint the copy the service worker stored last time while the network answers.
+    if (!data && window.caches && caches.match) {
+      caches.match('./deals.json').then(function (hit) { return hit ? hit.text() : null; }).then(function (raw) {
+        if (!raw || data || netDone) return;
+        var j = parseDeals(raw);
+        paintedRaw = raw;
+        paintDeals(j);
+      }).catch(function () { /* no usable cached copy: the skeleton stays until the network answers */ });
+    }
     fetch('./deals.json', { cache: 'no-cache' }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    }).then(function (j) {
-      if (!j || !Array.isArray(j.deals)) throw new Error('Unexpected file format');
-      j.deals = j.deals.filter(function (d) { return d && typeof d === 'object' && typeof d.id === 'string'; });
-      data = j;
-      // A new collection means new full texts and vectors: drop the cached ones, re-run any search.
-      details.map = null; details.promise = null;
-      sem.vecs = null; sem.vecsPromise = null; sem.rel = null; sem.relQ = null;
-      semSchedule();
-      renderHeader();
-      renderNewSince();
-      renderChips();
-      render();
+      return r.text();
+    }).then(function (raw) {
+      netDone = true;
+      // Same file: leave the list alone, but the "Updated N min ago" line must still move on.
+      if (raw === paintedRaw) { pendingRaw = null; renderHeader(); return; }
+      if (data) { pendingRaw = null; repaintKeepingPlace(raw); return; }
+      var j = parseDeals(raw);
+      paintedRaw = raw;
+      paintDeals(j);
     }).catch(function (err) {
+      netDone = true;
       if (data) {
         toast('Refresh failed, showing older deals');
       } else {
