@@ -1,3 +1,7 @@
+## v2026.12.06
+
+- perf: paved service worker, no more blank screen on a weak signal
+
 ## v2026.12.05
 
 - perf: cold launch paints the cached deals first
