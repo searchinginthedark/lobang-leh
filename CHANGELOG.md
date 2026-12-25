@@ -1,3 +1,7 @@
+## v2026.12.25.2
+
+- fix: a search for "free food" lists free deals first
+
 ## v2026.12.25
 
 - fix: errors stay on screen, and six more bad-condition bugs
