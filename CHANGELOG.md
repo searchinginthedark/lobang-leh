@@ -1,3 +1,7 @@
+## v2026.12.25.3
+
+- fix: nothing behind the zoomed card or the filter sheet can be reached
+
 ## v2026.12.25.2
 
 - fix: a search for "free food" lists free deals first
