@@ -1,3 +1,7 @@
+## v2026.12.25
+
+- fix: errors stay on screen, and six more bad-condition bugs
+
 ## v2026.12.06
 
 - perf: paved service worker, no more blank screen on a weak signal
