@@ -286,6 +286,17 @@
   function wordRx(w) {
     return new RegExp('(^|[^a-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + 's?(?![a-z0-9])');
   }
+  // "free food" asks for deals that ARE free, which nearness in meaning cannot tell: it put $5 dishes first
+  // (2026-12-22). So the collector's `free` tag leads the order. The words mirror FREE / NOT_FREE in
+  // lobang/classify.py ("sugar free" and "free flow" are not a price).
+  var FREE_ASK = /(^|[^a-z0-9-])free(?![a-z0-9-]|\s*flow)/;
+  var NOT_FREE_ASK = /(gluten|sugar|dairy|alcohol|cruelty|nut|meat|egg|guilt|hassle|stress|msg|caffeine|lactose|smoke|cash|duty|tax|scam|car)[\s-]free/;
+  // With only words like these beside "free", every free deal is an answer; "free coffee" keeps to coffee.
+  var FREE_ANY = /^(free|foods?|makan|meals?|eats?|deals?|stuff|things?|lobangs?|offers?|promos?|promotions?)$/;
+  function freeAsk(q) {
+    if (!FREE_ASK.test(q) || NOT_FREE_ASK.test(q)) return 0;
+    return q.split(/\s+/).every(function (w) { return FREE_ANY.test(w); }) ? 2 : 1;
+  }
   var sem = { model: null, vecs: null, vecsPromise: null, rel: null, relQ: null, seq: 0, timer: 0, failed: false };
 
   function semModel() {
@@ -337,18 +348,22 @@
     var my = ++sem.seq;
     Promise.all([m.encode(q), semVectors()]).then(function (res) {
       if (my !== sem.seq || state.q.trim().toLowerCase() !== q) return;
-      var qv = res[0], vecs = res[1], words = q.split(/\s+/).filter(Boolean).map(wordRx), scored = [], best = 0;
+      var qv = res[0], vecs = res[1], words = q.split(/\s+/).filter(Boolean).map(wordRx), scored = [], best = 0, ask = freeAsk(q);
       ((data && data.deals) || []).forEach(function (d) {
         var v = vecs[d.id], hay = hayOf(d);
         var cos = qv && v ? LobangEmbed.cosine(qv, v) : 0;
         var found = words.filter(function (rx) { return rx.test(hay); }).length;
         var s = cos + WORD_BOOST * (words.length ? found / words.length : 0);
-        scored.push({ id: d.id, s: s, cos: cos, lex: hay.indexOf(q) >= 0 });
+        // Free by its headline (`cost`) comes a little before free by a side perk.
+        var free = ask && hasTag(d, 'free') ? (d.attrs && d.attrs.cost === 'free' ? 1.1 : 1) : 0;
+        scored.push({ id: d.id, s: s, cos: cos, lex: hay.indexOf(q) >= 0, free: free });
         if (s > best) best = s;
       });
       var cut = Math.max(REL_MIN, best * REL_FRAC), rel = {};
       // A literal hit always stays (and ranks by the same score); the rest must clear the cut.
-      scored.forEach(function (x) { if (x.lex || x.s >= cut) rel[x.id] = x.s + (x.lex ? WORD_BOOST : 0); });
+      scored.forEach(function (x) {
+        if (x.lex || x.s >= cut || (ask === 2 && x.free)) rel[x.id] = x.s + (x.lex ? WORD_BOOST : 0) + x.free;
+      });
       sem.rel = rel;
       sem.relQ = q;
       sem.failed = false;

@@ -3,7 +3,7 @@
 // Service worker config, read by the paved body below. CACHE stays a literal and
 // stays first in the file: PWA-001 and PWA-012 read it. paved.py sync bumps its
 // trailing number; bump it yourself when you change this region or a precached file.
-const CACHE = 'lobang-v23';
+const CACHE = 'lobang-v24';
 // deals.json, details.json and vectors.json are NOT precached: CI rewrites them without a
 // code deploy, so as ordinary GETs they go network first with the cached copy as fallback.
 // app.js paints the cached deals.json at once on a cold launch (caches.match('./deals.json')).

@@ -255,6 +255,20 @@
       ]
     },
     {
+      "id": "search-free-first",
+      "name": "A search for 'free food' puts deals that are free first, even over a closer match that is not; 'sugar free' is not read as a price",
+      "reach": "Tap Filter and type 'free food' in the search box (#q). Then try 'sugar free'.",
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { const m = LobangEmbed.create((u) => fetch(u).then((r) => r.text()), (u) => fetch(u).then((r) => r.arrayBuffer())); const a = Array.from(await m.encode('free food')), b = Array.from(await m.encode('sugar free')), v = a.map((x, i) => x + b[i]), n = Math.hypot(...v); const near = (k) => btoa(String.fromCharCode(...v.map((x) => Math.round(127 * k * x / n) & 255))); const now = new Date().toISOString(), deal = (id, title, cost) => ({id, kind: 'promo', title, summary: 'One plate', category: 'cafe', tags: [cost], attrs: {cost, needs: []}, valid_until: null, links: [{url: 'https://example.com/' + id, publisher: 'Example', title}], first_seen: now, last_seen: now, score: 1}); __down = {'deals.json': {body: JSON.stringify({generated_at: now, deals: [deal('dish', 'Dish', 'cheap'), deal('toy', 'Toy', 'free'), deal('treat', 'Treat', 'free')], health: {ok: 1, total: 1, sources: []}})}, 'vectors.json': {body: JSON.stringify({vectors: [{id: 'dish', v: near(1)}, {id: 'treat', v: near(0.7)}]})}}; __id('refresh').click(); await __until(() => __cards() === 3); const ask = async (t) => { const q = __id('q'); q.value = t; q.dispatchEvent(new Event('input')); await __until(() => __id('active-text').textContent.includes(t + '”, best match first')); return [...document.querySelectorAll('#list .card .title')].map((x) => x.textContent).join(); }; __seen.push(await ask('free food'), await ask('sugar free')); return 1; })()"]
+      ],
+      "expect": [
+        "__seen[0] === 'Treat,Toy,Dish'",
+        "__seen[1] === 'Dish,Treat'",
+        "__err.length === 0"
+      ]
+    },
+    {
       "id": "show-more",
       "name": "Show more loads the next 12",
       "reach": "Scroll to the bottom of a view and tap 'Show 12 more'.",

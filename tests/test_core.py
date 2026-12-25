@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import unittest
 from datetime import date, datetime, timedelta
@@ -9,7 +10,7 @@ sys.path.insert(0, ROOT)
 
 from lobang import deals as D
 from lobang import fetch as F
-from lobang.classify import Lexicon, classify, extract_validity, fold
+from lobang.classify import NOT_FREE, Lexicon, classify, extract_validity, fold
 from lobang.textutil import SGT, iso
 
 LEX = Lexicon.load(os.path.join(ROOT, "config", "merchants.yml"))
@@ -102,6 +103,15 @@ class LiveRegressions(unittest.TestCase):
 
     def test_hawker_closures_dropped(self):
         self.assertIsNone(cls("October hawker centre closures to take note of", fnb_only=True))
+
+
+class SearchWords(unittest.TestCase):
+    """The page reads "free" in a search the way the classifier reads it in a headline."""
+
+    def test_not_free_words_match_the_classifier(self):
+        with open(os.path.join(ROOT, "public", "app.js"), encoding="utf-8") as fh:
+            page = re.search(r"NOT_FREE_ASK = /\(([a-z|]+)\)", fh.read()).group(1)
+        self.assertEqual(page, re.search(r"\(\?:([a-z|]+)\)", NOT_FREE.pattern).group(1))
 
 
 class Classify(unittest.TestCase):
