@@ -748,7 +748,11 @@
   var KEY_REPORTS = 'lobang:reports';   // {deal id: {r: reason, t: title, u: url, at: ISO}}
   var REPORT_MAX = 60;
   var REASONS = [['ended', 'Ended'], ['not-food', 'Not food'], ['wrong', 'Wrong details']];
-  function readReports() { return readObj(KEY_REPORTS); }
+  function readReports() {
+    var o = readObj(KEY_REPORTS);
+    Object.keys(o).forEach(function (k) { if (!o[k] || typeof o[k] !== 'object') delete o[k]; });
+    return o;
+  }
   function writeReports(o) {
     var ids = Object.keys(o).sort(function (a, b) { return ts(o[b].at) - ts(o[a].at); });
     var out = {};
@@ -1199,10 +1203,12 @@
     var list = $('list');
     clear(list);
     $('state').hidden = true;
-    if (!data) return;
+    if (!data) { if (loadError) showLoadError(); else skeleton(); return; }
+    paintedDay = todaySG();
     var deals = selectDeals();
     if (!deals.length) {
-      var e = EMPTY[state.view];
+      var e = state.view === 'saved' && Object.keys(saved).length
+        ? ['No saved deals to show', 'Your saved deals are hidden by a filter, or have ended and left the list.'] : EMPTY[state.view];
       showState('empty', e[0], e[1], false);
       return;
     }
@@ -1246,6 +1252,14 @@
   var paintedRaw = null;
   // A changed copy that arrived while a card was zoomed open; render() would drop that card.
   var pendingRaw = null;
+  // Why the first load failed ('' = it has not), so any redraw before there is data can say it again.
+  var loadError = '';
+  // SG day the cards were drawn for: 'Ends today' and 'N days left' are only true on that day.
+  var paintedDay = '';
+  function showLoadError() {
+    showState('err', 'Could not load deals',
+      'The deals file did not load (' + loadError + '). This is a loading problem, not an empty list.', true);
+  }
 
   function parseDeals(raw) {
     var j = JSON.parse(raw);
@@ -1281,6 +1295,7 @@
   function load() {
     if (loading) return;
     loading = true;
+    loadError = '';
     skeleton();
     var btn = $('refresh');
     btn.disabled = true;
@@ -1288,10 +1303,12 @@
     // Cold launch: paint the copy the service worker stored last time while the network answers.
     if (!data && window.caches && caches.match) {
       caches.match('./deals.json').then(function (hit) { return hit ? hit.text() : null; }).then(function (raw) {
-        if (!raw || data || netDone) return;
+        if (!raw || data) return;
         var j = parseDeals(raw);
         paintedRaw = raw;
+        loadError = '';
         paintDeals(j);
+        if (netDone) toast('Refresh failed, showing older deals');
       }).catch(function () { /* no usable cached copy: the skeleton stays until the network answers */ });
     }
     fetch('./deals.json', { cache: 'no-cache' }).then(function (r) {
@@ -1315,8 +1332,8 @@
         $('stale').hidden = true;
         $('health-btn').hidden = true;
         healthOpen(false);
-        showState('err', 'Could not load deals',
-          'The deals file did not load (' + (err && err.message ? err.message : 'network error') + '). This is a loading problem, not an empty list.', true);
+        loadError = err && err.message ? err.message : 'network error';
+        showLoadError();
       }
     }).then(function () {
       loading = false;
@@ -1524,7 +1541,7 @@
     navCollapseInit();
     paintSkin();
     paintDate();
-    $('filter-btn').addEventListener('click', function () { filtersOpen($('filters').hidden); });
+    $('filter-btn').addEventListener('click', function () { filtersOpen($('filters').hidden || $('filters').classList.contains('closing')); });
     $('filters-done').addEventListener('click', function () { filtersOpen(false); $('filter-btn').focus({ preventScroll: true }); });
     $('sheet-dim').addEventListener('click', function () { filtersOpen(false); });
     // Typing wants room above the keyboard: the sheet goes to its tall height, like a searchable sheet.
@@ -1538,7 +1555,9 @@
       countOpen();
       countView(state.view);
       paintDate();
-      if (data) renderHeader();
+      if (!data) return;
+      renderHeader();
+      if (paintedDay !== todaySG() && !zoomed) { var y = window.scrollY; render(); window.scrollTo(0, y); }
     });
     countOpen();
     countView(state.view);
@@ -1598,7 +1617,8 @@
       }
       return Notification.requestPermission().then(function (p) {
         if (p !== 'granted') { toast('Notifications were not allowed'); return; }
-        return navigator.serviceWorker.ready.then(function (reg) {
+        var late = new Promise(function (ok, no) { setTimeout(function () { no(new Error('worker not ready')); }, 10000); });
+        return Promise.race([navigator.serviceWorker.ready, late]).then(function (reg) {
           return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID_PUBLIC) });
         }).then(function (s) {
           // Only "on" once the server has it: a phone that thinks it is enrolled when it is not

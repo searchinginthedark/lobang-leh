@@ -4,8 +4,20 @@
   "root": "public",
   "viewport": "375x812",
   "setup": ["localStorage.setItem('lobang:tour','off')"],
-  "ready": "document.querySelectorAll('#list .card').length > 0",
+  "ready": "document.querySelectorAll('#list .card:not(.skeleton)').length > 0 && !document.getElementById('refresh').disabled",
   "ignore_controls": [],
+  "macros": {
+    "net": [
+      ["js", "(() => { const f = window.fetch.bind(window); Object.assign(window, { __req: [], __down: {}, __delay: 0, __err: [], __seen: [], __id: (i) => document.getElementById(i), __cards: () => document.querySelectorAll('#list .card:not(.skeleton)').length, __toast: () => __id('toast').classList.contains('show') && __id('toast').textContent, __wait: (ms) => new Promise((r) => setTimeout(r, ms)), __until: async (fn, ms = 6000) => { for (const t = performance.now(); performance.now() - t < ms; await __wait(50)) { try { if (fn()) return true; } catch (e) { /* not there yet */ } } return false; }, __n: (x) => __req.filter((r) => r === x).length, __watch: () => window.addEventListener('error', (e) => __err.push(e.message)), __boot: async (settle = true) => { const h = await (await f(location.pathname + '?boot=' + Date.now())).text(); document.documentElement.style.display = 'none'; await __wait(120); document.open(); __watch(); document.write(h.replace(/<link rel=.preload.[^>]*>/g, '')); document.close(); await __until(() => __id('ios-date').textContent && (!settle || !__id('refresh').disabled)); await __wait(150); } }); window.fetch = async (u, o) => { const p = new URL(u, location.href).pathname.slice(1); __req.push(((o && o.method) || 'GET') + ' ' + p); const k = Object.keys(__down).find((x) => p.startsWith(x)), m = k === undefined ? null : __down[k]; if (__delay) await __wait(__delay); if (m === 'reject') throw new TypeError('Failed to fetch'); if (m === 'hang') return new Promise(() => {}); if (typeof m === 'number') return new Response('down', {status: m}); return m ? new Response(m.body, {status: 200}) : f(u, o); }; __watch(); return 1; })()"]
+    ],
+    "made-up-deals": [
+      ["js", "(() => { const R = Date; let off = 0; window.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } }; window.__later = (ms) => { off += ms; document.dispatchEvent(new Event('visibilitychange')); }; const day = (n) => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Singapore'}).format(new Date(Date.now() + n * 86400000)); const deal = (id, until) => ({id, kind: 'promo', title: 'Deal ' + id, summary: 'About ' + id, category: 'cafe', tags: [], valid_until: until, links: [{url: 'https://example.com/' + id, publisher: 'Example', title: id}], first_seen: new Date().toISOString(), last_seen: new Date().toISOString(), score: 1}); window.__feed = (deals) => ({body: JSON.stringify({generated_at: new Date().toISOString(), deals, health: {ok: 1, total: 1, sources: []}})}); __down['deals.json'] = __feed([deal('today', day(0)), deal('soon', day(2)), deal('open', null)]); __id('refresh').click(); return 1; })()"],
+      ["wait_js", "__cards() === 3"]
+    ],
+    "fake-push": [
+      ["js", "(() => { window.__answer = 'granted'; window.__asked = 0; window.__sub = null; Object.defineProperty(window, 'Notification', {configurable: true, value: {permission: 'default', requestPermission: () => { __asked++; return Promise.resolve(__answer); }}}); window.PushManager = window.PushManager || function () {}; const sub = {endpoint: 'https://push.example/x', toJSON: () => ({endpoint: 'https://push.example/x', keys: {p256dh: 'p', auth: 'a'}}), unsubscribe: () => { window.__sub = null; return Promise.resolve(true); }}; const reg = {pushManager: {getSubscription: () => Promise.resolve(window.__sub), subscribe: () => { window.__subs = (window.__subs || 0) + 1; window.__sub = sub; return Promise.resolve(sub); }}}; window.__sw = {ready: Promise.resolve(reg), getRegistration: () => Promise.resolve(reg), register: () => Promise.resolve(reg)}; Object.defineProperty(navigator, 'serviceWorker', {configurable: true, value: __sw}); window.__bell = () => __id('digest-btn').getAttribute('aria-pressed') + ':' + __id('digest-btn').disabled; return 1; })()"]
+    ]
+  },
   "features": [
     {
       "id": "load",
@@ -370,6 +382,470 @@
         "getComputedStyle(document.querySelector('#list .card')).touchAction === 'manipulation'",
         "getComputedStyle(document.querySelector('.tab[data-view=hot]')).touchAction === 'manipulation'",
         "!/user-scalable=no|maximum-scale/.test(document.querySelector('meta[name=viewport]').content)"
+      ]
+    },
+    {
+      "id": "api-down-first-load",
+      "name": "With nothing saved and the deals file unreachable, the app says it is a loading problem and offers Try again",
+      "reach": "Open the app for the first time with no signal, or behind a Wi-Fi login page. The message has a Try again button.",
+      "conditions": ["api-down"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { for (const m of ['reject', 500, 429, {body: '<html>Wi-Fi login</html>'}, {body: '{}'}, {body: '5'}]) { __down = {'deals.json': m}; await __boot(); const s = __id('state'); __seen.push([!s.hidden, s.classList.contains('err'), !!s.querySelector('button'), __id('list').children.length, __id('refresh').disabled, __id('health-btn').hidden].join(':')); } __down = {}; const again = document.querySelector('#state button'); if (again) again.click(); await __until(() => __cards() > 0); return 1; })()"]
+      ],
+      "expect": [
+        "__seen.length === 6 && __seen.every((x) => x === 'true:true:true:0:false:true')",
+        "__cards() > 0",
+        "document.getElementById('state').hidden",
+        "document.getElementById('fresh-text').textContent.startsWith('Updated')",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "api-down-keeps-error",
+      "name": "After a failed first load, the error and Try again stay on screen in every view, and on a first visit",
+      "reach": "Open with no signal, then tap another tab. On a first visit the tour opens by itself over the error; Skip it.",
+      "conditions": ["api-down"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { __down = {'deals.json': 'reject'}; await __boot(); return 1; })()"],
+        ["click", ".tab[data-view=new]"],
+        ["js", "(async () => { __seen.push(!document.getElementById('state').hidden && document.getElementById('state').classList.contains('err') && !!document.querySelector('#state button')); localStorage.removeItem('lobang:tour'); localStorage.removeItem('lobang:seen'); await __boot(); await __until(() => !__id('tour').hidden, 1500); if (!__id('tour').hidden) __id('tour-skip').click(); await __wait(100); return 1; })()"]
+      ],
+      "expect": [
+        "__seen[0] === true",
+        "!document.getElementById('state').hidden && document.getElementById('state').classList.contains('err') && !!document.querySelector('#state button')",
+        "document.querySelectorAll('#list .card').length === 0"
+      ]
+    },
+    {
+      "id": "api-down-cached-copy",
+      "name": "When the network gives up after a moment, the last deals this phone kept are on screen, and a toast says the refresh failed",
+      "reach": "Open the app once with a signal, then again when the deals file cannot be fetched and the offline worker is not running.",
+      "conditions": ["api-down"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { const c = await caches.open('verify-copy'); await c.put('./deals.json', await fetch('./deals.json')); __down = {'deals.json': 'reject'}; __delay = 300; await __boot(); await __until(() => __cards() > 0 && __toast(), 2500); __seen.push(__cards() > 0, !!__toast(), __id('state').hidden, __id('fresh-text').textContent.startsWith('Updated')); await caches.delete('verify-copy'); return 1; })()"]
+      ],
+      "expect": [
+        "__seen.join() === 'true,true,true,true'",
+        "!document.getElementById('refresh').disabled",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "api-down-cached-copy-at-once",
+      "name": "The kept deals are shown even when the network fails at once, before the kept copy has been read",
+      "reach": "As above, in airplane mode: the request fails instantly.",
+      "conditions": ["api-down"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { const c = await caches.open('verify-copy'); await c.put('./deals.json', await fetch('./deals.json')); __down = {'deals.json': 'reject'}; __delay = 0; await __boot(); await __until(() => __cards() > 0 && __toast(), 2500); __seen.push(__cards() > 0, !!__toast(), __id('state').hidden, __id('fresh-text').textContent.startsWith('Updated')); await caches.delete('verify-copy'); return 1; })()"]
+      ],
+      "expect": [
+        "__seen.join() === 'true,true,true,true'",
+        "!document.getElementById('refresh').disabled",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "api-down-refresh",
+      "name": "A Refresh that fails keeps the deals on screen and says so",
+      "reach": "With deals showing, lose the signal and tap Refresh (#refresh).",
+      "conditions": ["api-down"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { const n = __cards(); for (const m of ['reject', 500, 429, {body: '<html>'}, {body: '{}'}]) { __id('toast').classList.remove('show'); __down = {'deals.json': m}; __id('refresh').click(); await __until(() => !__id('refresh').disabled); __seen.push([!!__toast(), n > 0 && __cards() === n, __id('state').hidden].join(':')); } __down = {}; __id('toast').classList.remove('show'); return 1; })()"],
+        ["click", "#refresh"],
+        ["wait_js", "!document.getElementById('refresh').disabled"]
+      ],
+      "expect": [
+        "__seen.length === 5 && __seen.every((x) => x === 'true:true:true')",
+        "!__toast()",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "api-down-full-post",
+      "name": "When the full post cannot be loaded, the card says so, keeps its summary, and the next tap tries again",
+      "reach": "With no signal, tap a card's text where it says 'Read the full post'.",
+      "conditions": ["api-down"],
+      "requires": "[...document.querySelectorAll('#list .more-hint')].some(h => h.textContent === 'Read the full post')",
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { const b = [...document.querySelectorAll('#list .more-hint')].find((h) => h.textContent === 'Read the full post').closest('.summary-btn'), c = b.closest('.card'); const shut = async () => { await __until(() => c.classList.contains('zoomed')); await __wait(500); c.querySelector('.zoom-close').click(); await __until(() => !c.classList.contains('zoomed')); await __wait(500); }; for (const m of ['reject', 500, {body: '<html>'}]) { __id('toast').classList.remove('show'); __down = {'details.json': m}; b.click(); await __until(() => __toast()); __seen.push([!!__toast(), b.classList.contains('has-full'), b.querySelector('.full').textContent.length, b.querySelector('.summary').textContent.length > 0].join(':')); await shut(); } __down = {}; b.click(); __seen.push(await __until(() => !!b.querySelector('.full .para:not(.cont)'))); return 1; })()"]
+      ],
+      "expect": [
+        "__seen.join() === 'true:false:0:true,true:false:0:true,true:false:0:true,true'",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "api-down-search",
+      "name": "When the search model cannot be loaded, search falls back to the exact words, says so, and recovers",
+      "reach": "With no signal, tap Filter and type a word from a headline in the search box (#q).",
+      "conditions": ["api-down"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "(() => { __down = {'embed/': 'reject', 'vectors.json': 500}; window.__word = (document.querySelector('#list .card .title').textContent.match(/[A-Za-z]{4,}/) || ['with'])[0].toLowerCase(); return 1; })()"],
+        ["click", "#filter-btn"],
+        ["js", "(async () => { const q = __id('q'), ask = (t) => { q.value = t; q.dispatchEvent(new Event('input')); }, says = (t) => __until(() => __id('active-text').textContent.includes(t)); ask(__word); __seen.push(await says('exact words only'), __cards() > 0, __id('state').hidden); __down = {}; ask('free food'); __seen.push(await says('best match first')); return 1; })()"]
+      ],
+      "expect": [
+        "__seen.join() === 'true,true,true,true'",
+        "!document.getElementById('active-text').textContent.includes('exact words only')",
+        "__cards() > 0",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "api-down-digest",
+      "name": "When the server cannot store the morning digest, the bell stays off, this phone is un-enrolled and a toast says so",
+      "reach": "Tap the bell (#digest-btn), allow notifications, while the server is unreachable. Tapping again later works.",
+      "conditions": ["api-down"],
+      "steps": [
+        ["macro", "net"],
+        ["macro", "fake-push"],
+        ["js", "(async () => { for (const m of ['reject', 500, 429]) { __id('toast').classList.remove('show'); __down = {'api/subscribe': m}; __id('digest-btn').click(); await __until(() => __toast() && !__id('digest-btn').disabled); __seen.push([__bell(), __sub === null, !!__toast()].join(':')); } __down = {'api/subscribe': {body: '{\"ok\":true}'}}; return 1; })()"],
+        ["click", "#digest-btn"],
+        ["js", "__until(() => __bell() === 'true:false')"]
+      ],
+      "expect": [
+        "__seen.length === 3 && __seen.every((x) => x === 'false:false:true:true')",
+        "__bell() === 'true:false' && __sub !== null",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "empty-first-visit",
+      "name": "A first visit opens the tour by itself, claims nothing is new and has nothing saved or filtered",
+      "reach": "Open the app with nothing stored. The tour (#tour) opens once the deals are in; Skip (#tour-skip) closes it.",
+      "conditions": ["empty"],
+      "setup": ["localStorage.removeItem('lobang:tour')"],
+      "steps": [
+        ["macro", "net"],
+        ["wait_js", "!document.getElementById('tour').hidden"],
+        ["js", "__seen.push(__id('tour-n').textContent.startsWith('1 of'), __id('newsince').hidden, __id('active').hidden, localStorage.getItem('lobang:saved') === null, __id('digest-btn').getAttribute('aria-pressed') === 'false')"],
+        ["click", "#tour-skip"]
+      ],
+      "expect": [
+        "__seen.join() === 'true,true,true,true,true'",
+        "document.getElementById('tour').hidden",
+        "document.querySelector('.tab[data-view=hot]').getAttribute('aria-selected') === 'true'",
+        "__cards() > 0"
+      ]
+    },
+    {
+      "id": "empty-saved",
+      "name": "Saved with nothing in it says how to save, not a blank page",
+      "reach": "Tap the Saved tab before saving anything.",
+      "conditions": ["empty"],
+      "steps": [
+        ["macro", "net"],
+        ["click", ".tab[data-view=saved]"]
+      ],
+      "expect": [
+        "document.querySelectorAll('#list .card').length === 0",
+        "!document.getElementById('state').hidden",
+        "!document.getElementById('state').classList.contains('err')",
+        "!!document.querySelector('#state .mascot') && document.querySelector('#state strong').textContent.length > 0 && document.querySelector('#state span').textContent.length > 0"
+      ]
+    },
+    {
+      "id": "empty-feed",
+      "name": "A collection with no deals at all shows an empty state in every view, never a blank or a crash",
+      "reach": "Open or refresh when the file holds no deals, and go through the five tabs.",
+      "conditions": ["empty"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { __down = {'deals.json': {body: JSON.stringify({generated_at: new Date().toISOString(), deals: []})}}; __id('refresh').click(); await __until(() => !__id('refresh').disabled && __cards() === 0); for (const t of document.querySelectorAll('.tab')) { t.click(); const s = __id('state'); __seen.push([!s.hidden, s.classList.contains('err'), !!s.querySelector('.mascot'), __id('list').children.length].join(':')); } return 1; })()"]
+      ],
+      "expect": [
+        "__seen.length === 5 && __seen.every((x) => x === 'true:false:true:0')",
+        "document.getElementById('chips').children.length === 0 && document.getElementById('areas').hidden",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "empty-saved-hidden",
+      "name": "Saved never claims 'nothing saved' when saved deals exist but are filtered out or have left the feed",
+      "reach": "Save a deal, set a filter that hides it (or wait until the deal ends), tap the Saved tab.",
+      "conditions": ["empty"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { const say = () => __id('state').hidden ? 'hidden' : __id('state').textContent, tab = (v) => document.querySelector('.tab[data-view=' + v + ']').click(); tab('saved'); const none = say(); tab('hot'); document.querySelector('#list [data-act=save]').click(); const q = __id('q'); q.value = 'zzqqnomatch'; q.dispatchEvent(new Event('input')); tab('saved'); await __wait(400); const filtered = say(); __id('clear').click(); localStorage.setItem('lobang:saved', JSON.stringify(['a-deal-that-ended'])); await __boot(); tab('saved'); const gone = say(); __seen.push(none !== 'hidden' && filtered !== 'hidden' && gone !== 'hidden', filtered !== none, gone !== none); return 1; })()"]
+      ],
+      "expect": [
+        "__seen[0] === true",
+        "__seen[1] === true",
+        "__seen[2] === true"
+      ]
+    },
+    {
+      "id": "digest-refused",
+      "name": "Saying no to notifications leaves the bell off, stores nothing and says so",
+      "reach": "Tap the bell (#digest-btn) and refuse, or dismiss, the notification prompt.",
+      "conditions": ["permission-denied"],
+      "steps": [
+        ["macro", "net"],
+        ["macro", "fake-push"],
+        ["js", "(async () => { for (const a of ['denied', 'default']) { __answer = a; __id('toast').classList.remove('show'); __id('digest-btn').click(); await __until(() => __toast() && !__id('digest-btn').disabled); __seen.push([__bell(), !!__toast()].join(':')); } return 1; })()"]
+      ],
+      "expect": [
+        "__seen.join() === 'false:false:true,false:false:true'",
+        "__asked === 2",
+        "__sub === null && __n('POST api/subscribe') === 0 && localStorage.getItem('lobang:digest') === null",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "digest-blocked",
+      "name": "Notifications already blocked, no push support, and iPhone Safari each get their own explanation, not a dead bell",
+      "reach": "Tap the bell (#digest-btn) after blocking the app in settings, in an old browser, or in Safari on an iPhone before adding it to the Home Screen.",
+      "conditions": ["permission-denied"],
+      "steps": [
+        ["macro", "net"],
+        ["macro", "fake-push"],
+        ["js", "(async () => { const say = async () => { __id('toast').textContent = ''; __id('digest-btn').click(); await __wait(150); __seen.push(__id('toast').textContent); }; Notification.permission = 'denied'; await say(); Notification.permission = 'default'; delete window.PushManager; await say(); Object.defineProperty(navigator, 'userAgent', {configurable: true, get: () => 'iPhone'}); await say(); return 1; })()"]
+      ],
+      "expect": [
+        "new Set(__seen).size === 3 && __seen.every((x) => x.length > 0)",
+        "__asked === 0 && __sub === null",
+        "__bell() === 'false:false'",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "copy-refused",
+      "name": "When the phone refuses the clipboard, Share and Copy reports say so instead of claiming a copy",
+      "reach": "Where there is no share sheet, tap Share on a card with clipboard access refused; or Copy reports in the sources list.",
+      "conditions": ["permission-denied"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { Object.defineProperty(navigator, 'share', {value: undefined, configurable: true}); const clip = (v) => Object.defineProperty(navigator, 'clipboard', {value: v, configurable: true}); document.querySelector('#list [data-act=report]').click(); document.querySelector('#list .report-row [data-reason=wrong]').click(); __id('health-btn').click(); for (const b of ['#list [data-act=share]', '#health-list .h-reports .act']) { const said = []; for (const c of [{writeText: () => Promise.resolve()}, {writeText: () => Promise.reject(new DOMException('no', 'NotAllowedError'))}, undefined]) { clip(c); __id('toast').textContent = ''; document.querySelector(b).click(); await __wait(150); said.push(__id('toast').textContent); } __seen.push([said.every((x) => x.length > 0), said[1] !== said[0], said[2] !== said[0]].join(':')); } return 1; })()"]
+      ],
+      "expect": [
+        "__seen.join() === 'true:true:true,true:true:true'",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "idle-open",
+      "name": "Left open, the app asks the network for nothing and the list does not move",
+      "reach": "Open the app and leave it alone.",
+      "conditions": ["idle"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { const h = __id('list').innerHTML; await __wait(6000); __seen.push(__req.length, __id('list').innerHTML === h, !!__toast()); return 1; })()"]
+      ],
+      "expect": [
+        "__seen.join() === '0,true,false'",
+        "document.getElementById('state').hidden && document.getElementById('tour').hidden",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "idle-resume-header",
+      "name": "Coming back after 13 hours, the header shows the real age, the Stale tag and today's date",
+      "reach": "Leave the app in the background overnight and open it again without closing it.",
+      "conditions": ["idle"],
+      "steps": [
+        ["macro", "net"],
+        ["macro", "made-up-deals"],
+        ["js", "(() => { const look = () => [__id('fresh-text').textContent, __id('stale').hidden, Object.values(JSON.parse(localStorage.getItem('lobang:opens'))).reduce((a, b) => a + b, 0)]; const a = look(); __later(13 * 3600000); const b = look(); __seen.push(a[1], b[1], a[0] !== b[0], b[0].includes('13h'), b[2] - a[2]); const d = __id('ios-date').textContent; __later(24 * 3600000); __seen.push(d !== __id('ios-date').textContent); return 1; })()"]
+      ],
+      "expect": [
+        "__seen.join() === 'true,false,true,true,1,true'",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "idle-overnight-cards",
+      "name": "Coming back the next day, no card still says Ends today for a deal that ended yesterday",
+      "reach": "Leave the app in the background past midnight and open it again without closing it.",
+      "conditions": ["idle"],
+      "steps": [
+        ["macro", "net"],
+        ["macro", "made-up-deals"],
+        ["js", "(async () => { const look = () => [...document.querySelectorAll('#list .valid')].map((v) => v.textContent).join('|'); const before = look(); __later(86400000); await __wait(300); const back = look(); document.querySelector('.tab[data-view=hot]').click(); const right = look(); __seen.push(before !== right, back === right); return 1; })()"]
+      ],
+      "expect": [
+        "__seen[0] === true",
+        "__seen[1] === true"
+      ]
+    },
+    {
+      "id": "idle-slow-first-load",
+      "name": "While the first load is still going, changing tab keeps a loading screen instead of a blank one",
+      "reach": "Open the app on a very weak signal and tap another tab before the deals arrive.",
+      "conditions": ["idle"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { __down = {'deals.json': 'hang'}; await __boot(false); __seen.push(document.querySelectorAll('#list .skeleton').length > 0); return 1; })()"],
+        ["click", ".tab[data-view=new]"]
+      ],
+      "expect": [
+        "__seen[0] === true",
+        "document.querySelectorAll('#list .skeleton').length > 0 || !document.getElementById('state').hidden"
+      ]
+    },
+    {
+      "id": "idle-digest-no-worker",
+      "name": "If the phone's push worker never gets ready, the bell gives up within 12 seconds and says so",
+      "reach": "Tap the bell (#digest-btn) and allow notifications when the service worker failed to install.",
+      "conditions": ["idle"],
+      "steps": [
+        ["macro", "net"],
+        ["macro", "fake-push"],
+        ["js", "(async () => { __sw.ready = new Promise(() => {}); __id('digest-btn').click(); await __until(() => __toast() && !__id('digest-btn').disabled, 12000); __seen.push(__bell(), __id('toast').textContent.length > 0); return 1; })()"]
+      ],
+      "expect": [
+        "__seen[0] === 'false:false'",
+        "__seen[1] === true"
+      ]
+    },
+    {
+      "id": "storage-corrupt",
+      "name": "Unreadable saved values in every key still open the app clean, and saving works again",
+      "reach": "Open the app when what this phone stored is damaged.",
+      "conditions": ["storage-wiped"],
+      "setup": ["['prefs', 'saved', 'bday', 'opens', 'views', 'reports', 'digest', 'seen', 'base', 'skin'].forEach((k) => localStorage.setItem('lobang:' + k, '{broken'))"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "__seen.push(document.querySelector('.tab[data-view=hot]').getAttribute('aria-selected') === 'true', __id('active').hidden, __id('newsince').hidden, document.documentElement.classList.contains('ios'), __id('bday-m').value === '')"],
+        ["click_first", "#list .card [data-act=save]"],
+        ["click", ".tab[data-view=saved]"]
+      ],
+      "expect": [
+        "__seen.join() === 'true,true,true,true,true'",
+        "JSON.parse(localStorage.getItem('lobang:saved')).length === 1",
+        "__cards() === 1",
+        "Object.values(JSON.parse(localStorage.getItem('lobang:opens'))).join() === '1'",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "storage-wrong-type",
+      "name": "Saved values that read fine but have the wrong shape are ignored, and saves, reports and counts work again",
+      "reach": "Open the app when a stored value is '5', '[]', '{}', 'null' or a bare word.",
+      "conditions": ["storage-wiped"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { for (const v of ['5', '[]', '{}', 'null', '\"x\"']) { localStorage.clear(); localStorage.setItem('lobang:tour', 'off'); ['prefs', 'saved', 'bday', 'opens', 'views', 'reports', 'digest', 'seen', 'base', 'skin'].forEach((k) => localStorage.setItem('lobang:' + k, v)); await __boot(); try { const ls = (k) => JSON.parse(localStorage.getItem('lobang:' + k)), n = __cards(); document.querySelector('#list [data-act=save]').click(); document.querySelector('#list [data-act=report]').click(); document.querySelector('#list .report-row [data-reason=ended]').click(); document.querySelector('.tab[data-view=saved]').click(); const s = ls('saved'), r = ls('reports'), day = Object.values(ls('views')); __seen.push([n > 0, __cards(), Array.isArray(s) && s.length, !Array.isArray(r) && Object.keys(r).length, Object.values(ls('opens')).join(), day.length === 1 && day[0].includes('saved')].join(':')); } catch (e) { __seen.push(e.message); } } return 1; })()"]
+      ],
+      "expect": [
+        "__seen.length === 5 && __seen.every((x) => x === 'true:1:1:1:1:true')",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "storage-reports-bad-row",
+      "name": "One damaged report does not stop new reports from being kept",
+      "reach": "Report a card on a phone whose stored reports hold an empty row.",
+      "conditions": ["storage-wiped"],
+      "setup": ["localStorage.setItem('lobang:reports', '{\"old\":null}')"],
+      "steps": [
+        ["macro", "net"],
+        ["click_first", "#list .card [data-act=report]"],
+        ["click_first", "#list .card .report-row [data-reason=ended]"]
+      ],
+      "expect": [
+        "Object.values(JSON.parse(localStorage.getItem('lobang:reports'))).filter((r) => r && r.r === 'ended').length === 1",
+        "document.querySelector('#list .card .report-row').hidden",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "storage-blocked",
+      "name": "With storage switched off, the app still opens, and Save and the look switch work until it is closed",
+      "reach": "Open the app in a browser that blocks site storage.",
+      "conditions": ["storage-wiped"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { try { Object.defineProperty(window, 'localStorage', {configurable: true, get() { throw new DOMException('denied', 'SecurityError'); }}); await __boot(); await __until(() => !__id('tour').hidden, 1500); __id('tour-skip').click(); __seen.push(__cards() > 0); __id('skin-btn').click(); __seen.push(!document.documentElement.classList.contains('ios')); document.querySelector('#list [data-act=save]').click(); document.querySelector('.tab[data-view=saved]').click(); __seen.push(__cards()); } catch (e) { __seen.push(e.message); } return 1; })()"]
+      ],
+      "expect": [
+        "__seen.join() === 'true,true,1'",
+        "document.getElementById('tour').hidden",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "double-tap-refresh",
+      "name": "Tapping Refresh, or Try again, twice while it is loading sends one request",
+      "reach": "Tap Refresh (#refresh) twice quickly; or Try again twice after a failed first load.",
+      "conditions": ["double-tap"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { __delay = 400; const r = __id('refresh'); r.click(); r.click(); await __until(() => !r.disabled); __seen.push(__n('GET deals.json')); __delay = 0; __down = {'deals.json': 'reject'}; await __boot(); __down = {}; __delay = 400; __req.length = 0; const b = document.querySelector('#state button'); b.click(); b.click(); await __until(() => __cards() > 0 && !__id('refresh').disabled); __seen.push(__n('GET deals.json')); return 1; })()"]
+      ],
+      "expect": [
+        "__seen.join() === '1,1'",
+        "__cards() > 0 && !document.getElementById('refresh').disabled",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "double-tap-digest",
+      "name": "Tapping the bell twice asks once, enrols once and ends switched on",
+      "reach": "Tap the bell (#digest-btn) twice quickly.",
+      "conditions": ["double-tap"],
+      "steps": [
+        ["macro", "net"],
+        ["macro", "fake-push"],
+        ["js", "(async () => { __down = {'api/subscribe': {body: '{\"ok\":true}'}}; __delay = 300; const b = __id('digest-btn'); b.click(); b.click(); await __until(() => !b.disabled); await __wait(500); return 1; })()"]
+      ],
+      "expect": [
+        "__asked === 1 && __subs === 1",
+        "__n('POST api/subscribe') === 1 && __n('DELETE api/subscribe') === 0",
+        "__bell() === 'true:false'",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "double-tap-card",
+      "name": "Tapping a card's text twice opens it once, and tapping Close twice closes it for good",
+      "reach": "iOS look: tap a card's grey text twice quickly, then its close button twice.",
+      "conditions": ["double-tap"],
+      "requires": "document.documentElement.classList.contains('ios') && !!document.querySelector('#list .summary-btn')",
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { const b = document.querySelector('#list .summary-btn'), c = b.closest('.card'), root = document.documentElement; const look = () => [document.querySelectorAll('.card.zoomed').length, root.classList.contains('zoom-lock'), b.getAttribute('aria-expanded')].join(':'); b.click(); b.click(); await __wait(900); __seen.push(look()); const z = c.querySelector('.zoom-close'); z.click(); z.click(); await __wait(900); __seen.push(look()); return 1; })()"]
+      ],
+      "expect": [
+        "__seen.join() === '1:true:true,0:false:false'",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "double-tap-save",
+      "name": "Quick taps on Save count one by one: two leave it unsaved, a third saves it once",
+      "reach": "Tap Save on a card two or three times quickly.",
+      "conditions": ["double-tap"],
+      "steps": [
+        ["macro", "net"],
+        ["js", "(async () => { const b = document.querySelector('#list [data-act=save]'), look = () => __seen.push([b.getAttribute('aria-pressed'), JSON.parse(localStorage.getItem('lobang:saved')).length].join(':')); b.click(); b.click(); look(); b.click(); look(); document.querySelector('.tab[data-view=saved]').click(); __seen.push(__cards()); return 1; })()"]
+      ],
+      "expect": [
+        "__seen.join() === 'false:0,true:1,1'",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "double-tap-filter-reopen",
+      "name": "Tapping Filter again while its sheet is still sliding away opens it again",
+      "reach": "iOS look: tap Filter (#filter-btn), Done (#filters-done), then the Filter button's place again at once.",
+      "conditions": ["double-tap"],
+      "requires": "document.documentElement.classList.contains('ios')",
+      "steps": [
+        ["macro", "net"],
+        ["click", "#filter-btn"],
+        ["js", "(async () => { await __wait(700); __id('filters-done').click(); await __wait(80); __seen.push(__id('filters').classList.contains('closing')); const r = __id('filter-btn').getBoundingClientRect(); document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest('button, .sheet-dim, .filters').click(); await __wait(700); return 1; })()"]
+      ],
+      "expect": [
+        "__seen[0] === true",
+        "!document.getElementById('filters').hidden && !document.getElementById('filters').classList.contains('closing')",
+        "document.getElementById('filter-btn').getAttribute('aria-expanded') === 'true'"
       ]
     }
   ]

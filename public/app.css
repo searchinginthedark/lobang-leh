@@ -871,7 +871,7 @@ html.ios.zoom-lock { overflow: hidden; }
   position: fixed; inset: 0; z-index: 21; background: rgba(0, 0, 0, .3);
   animation: dim-in .3s ease-out; transition: opacity .3s;
 }
-.ios .sheet-dim.closing { opacity: 0; }
+.ios .sheet-dim.closing { opacity: 0; pointer-events: none; }
 html.ios.sheet-lock { overflow: hidden; }
 .ios .toast { z-index: 24; }   /* above the sheet, so filter feedback stays visible */
 @keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
