@@ -1,5 +1,8 @@
 # Restyle contract (step 1 of docs/restyle-plan.md)
 
+**Sections 1 to 7 describe the Sticker look only.** The app has had two looks since 2026-11-03; the
+default is the iOS look, in section 8.
+
 Written 2026-10-13. The fixed contract steps 3 and 4 build against. Base = Concept 4 (Sticker
 Scrapbook), accents from Concept 2 (Juicy). Never use: cream/off-white backgrounds, pill shapes
 (no radius above 10px on a control, never 999px), italic accent words, 01/02/03 labels, monospace.
@@ -186,3 +189,44 @@ never an inline `onerror`: CSP). Licence: `stickers/LICENSE` (MIT, Microsoft).
 - The `prefers-reduced-motion` block stays LAST in `app.css` and names every mover:
   `.bob, .burst, .tab, .act, .filter-btn, .chip { animation: none !important; transition: none !important; }`
   plus the existing universal rule. Tilt and rotations are static and stay.
+
+## 8. The iOS look (added 2026-11-03, this note 2026-12-25)
+
+The default look, modelled on the App Store's Today tab. `public/skin.js` puts `.ios` on `<html>`
+before first paint unless `lobang:skin` is `sticker`; the half-circle button (`#skin-btn`) switches.
+The values live in `public/app.css`, from the "iOS look" comment down. This section says only what a
+change must respect, so it does not repeat them.
+
+**Which Sticker rules stop here.** Capsules are the native shape, so "no pill shapes" does not apply.
+Nor do the dot grid, the tilts, the tape, the 3D pressed edge, the Bagel font and the sparkles: under
+`.ios` they are switched off, not restyled. "The app has no theme toggle" is true of light and dark
+only, which follow the phone in both looks.
+
+**Rules that hold for the iOS look**
+- Colours are Apple's system colours. Where the stock one fails WCAG AA at small sizes, use its
+  Increased Contrast variant or Apple's web link blue, never a colour of our own.
+- Tap targets stay at least 44px while the capsule looks smaller: `border: 5px solid transparent;
+  background-clip: padding-box`.
+- Text sizes are `rem` steps of the iOS text styles, over `font: -apple-system-body`, so they follow
+  the reader's text size setting. No `px` font sizes.
+- An override repeats the ID when the Sticker rule uses one (`.ios #areas .chip`): `.ios .x` loses
+  to an ID.
+- Markup for one look only carries `.ios-only` or `.sticker-only`, so the other look never shows it.
+- Every movement is a CSS animation or transition, or checks `reducedMotion()` in `app.js`. The
+  `prefers-reduced-motion` block stays last in the file.
+
+**Layers, back to front:** page, inline title bar 8, tab bar 10, dimmed page 21, filter sheet 22,
+toast 24, full-screen card 25.
+
+**The full-screen card and the filter sheet are modal.** While one is open, `lockBehind()` in
+`app.js` sets `inert` on everything beside it, so taps, Tab, Switch Control and VoiceOver stay inside.
+- Left live on purpose: the toast (it speaks), the dimmed page (a tap on it closes the sheet) and the
+  tour (it can open by itself).
+- Every way out releases the lock: the close button, Done, Escape, a swipe, a tap on the dimmed page,
+  and a redraw that drops the open card. The sheet releases it when it starts to slide, because Done
+  hands focus back to the Filter button at once.
+- The Sticker look opens both in the page, so it locks nothing.
+- Proof: `zoom-modal`, `zoom-modal-unsave`, `sheet-modal` and `filter-in-place` in `features.json`.
+
+**A change to one look is checked in both.** `verify.py` starts in the iOS look; a feature reaches the
+Sticker look with `"setup": ["localStorage.setItem('lobang:skin','sticker')"]`.

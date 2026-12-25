@@ -3,16 +3,20 @@
   "about": "Feature map: what the app does, how a user reaches each feature, and how to prove it works. Run: python ../memory/tools/verify/verify.py . (from this folder). Add a feature here in the same commit that adds its control; verify.py --coverage fails on any control id no feature mentions.",
   "root": "public",
   "viewport": "375x812",
+  "fast": true,
   "setup": ["localStorage.setItem('lobang:tour','off')"],
   "ready": "document.querySelectorAll('#list .card:not(.skeleton)').length > 0 && !document.getElementById('refresh').disabled",
   "ignore_controls": [],
   "macros": {
     "net": [
-      ["js", "(() => { const f = window.fetch.bind(window); Object.assign(window, { __req: [], __down: {}, __delay: 0, __err: [], __seen: [], __id: (i) => document.getElementById(i), __cards: () => document.querySelectorAll('#list .card:not(.skeleton)').length, __toast: () => __id('toast').classList.contains('show') && __id('toast').textContent, __wait: (ms) => new Promise((r) => setTimeout(r, ms)), __until: async (fn, ms = 6000) => { for (const t = performance.now(); performance.now() - t < ms; await __wait(50)) { try { if (fn()) return true; } catch (e) { /* not there yet */ } } return false; }, __n: (x) => __req.filter((r) => r === x).length, __watch: () => window.addEventListener('error', (e) => __err.push(e.message)), __boot: async (settle = true) => { const h = await (await f(location.pathname + '?boot=' + Date.now())).text(); document.documentElement.style.display = 'none'; await __wait(120); document.open(); __watch(); document.write(h.replace(/<link rel=.preload.[^>]*>/g, '')); document.close(); await __until(() => __id('ios-date').textContent && (!settle || !__id('refresh').disabled)); await __wait(150); } }); window.fetch = async (u, o) => { const p = new URL(u, location.href).pathname.slice(1); __req.push(((o && o.method) || 'GET') + ' ' + p); const k = Object.keys(__down).find((x) => p.startsWith(x)), m = k === undefined ? null : __down[k]; if (__delay) await __wait(__delay); if (m === 'reject') throw new TypeError('Failed to fetch'); if (m === 'hang') return new Promise(() => {}); if (typeof m === 'number') return new Response('down', {status: m}); return m ? new Response(m.body, {status: 200}) : f(u, o); }; __watch(); return 1; })()"]
+      ["js", "(() => { const f = window.fetch.bind(window); Object.assign(window, { __req: [], __down: {}, __delay: 0, __err: [], __seen: [], __id: (i) => document.getElementById(i), __cards: () => document.querySelectorAll('#list .card:not(.skeleton)').length, __toast: () => __id('toast').classList.contains('show') && __id('toast').textContent, __wait: (ms) => new Promise((r) => setTimeout(r, ms)), __until: async (fn, ms = 6000) => { for (const t = performance.now(); performance.now() - t < ms; await __wait(50)) { try { if (await fn()) return true; } catch (e) { /* not there yet */ } } return false; }, __n: (x) => __req.filter((r) => r === x).length, __worker: () => __until(async () => { const r = await navigator.serviceWorker.getRegistration(); return r && r.active && r.active.state === 'activated'; }), __watch: () => window.addEventListener('error', (e) => __err.push(e.message)), __boot: async (settle = true) => { const h = await (await f(location.pathname + '?boot=' + Date.now())).text(); document.documentElement.style.display = 'none'; await __wait(120); document.open(); __watch(); document.write(h.replace(/<link rel=.preload.[^>]*>/g, '')); document.close(); await __until(() => __id('ios-date').textContent && (!settle || !__id('refresh').disabled)); await __wait(150); } }); window.fetch = async (u, o) => { const p = new URL(u, location.href).pathname.slice(1); __req.push(((o && o.method) || 'GET') + ' ' + p); const k = Object.keys(__down).find((x) => p.startsWith(x)), m = k === undefined ? null : __down[k]; if (__delay) await __wait(__delay); if (m === 'reject') throw new TypeError('Failed to fetch'); if (m === 'hang') return new Promise(() => {}); if (typeof m === 'number') return new Response('down', {status: m}); return m ? new Response(m.body, {status: 200}) : f(u, o); }; __watch(); return 1; })()"]
     ],
     "made-up-deals": [
       ["js", "(() => { const R = Date; let off = 0; window.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } }; window.__later = (ms) => { off += ms; document.dispatchEvent(new Event('visibilitychange')); }; const day = (n) => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Singapore'}).format(new Date(Date.now() + n * 86400000)); const deal = (id, until) => ({id, kind: 'promo', title: 'Deal ' + id, summary: 'About ' + id, category: 'cafe', tags: [], valid_until: until, links: [{url: 'https://example.com/' + id, publisher: 'Example', title: id}], first_seen: new Date().toISOString(), last_seen: new Date().toISOString(), score: 1}); window.__feed = (deals) => ({body: JSON.stringify({generated_at: new Date().toISOString(), deals, health: {ok: 1, total: 1, sources: []}})}); __down['deals.json'] = __feed([deal('today', day(0)), deal('soon', day(2)), deal('open', null)]); __id('refresh').click(); return 1; })()"],
       ["wait_js", "__cards() === 3"]
+    ],
+    "who-answers": [
+      ["js", "(() => { window.__reach = (inside) => [...document.querySelectorAll('button, a[href], input, select')].filter((n) => !n.closest(inside)).filter((n) => { n.focus({preventScroll: true}); return document.activeElement === n; }).length; window.__inert = () => document.querySelectorAll('[inert]').length; return 1; })()"]
     ],
     "fake-push": [
       ["js", "(() => { window.__answer = 'granted'; window.__asked = 0; window.__sub = null; Object.defineProperty(window, 'Notification', {configurable: true, value: {permission: 'default', requestPermission: () => { __asked++; return Promise.resolve(__answer); }}}); window.PushManager = window.PushManager || function () {}; const sub = {endpoint: 'https://push.example/x', toJSON: () => ({endpoint: 'https://push.example/x', keys: {p256dh: 'p', auth: 'a'}}), unsubscribe: () => { window.__sub = null; return Promise.resolve(true); }}; const reg = {pushManager: {getSubscription: () => Promise.resolve(window.__sub), subscribe: () => { window.__subs = (window.__subs || 0) + 1; window.__sub = sub; return Promise.resolve(sub); }}}; window.__sw = {ready: Promise.resolve(reg), getRegistration: () => Promise.resolve(reg), register: () => Promise.resolve(reg)}; Object.defineProperty(navigator, 'serviceWorker', {configurable: true, value: __sw}); window.__bell = () => __id('digest-btn').getAttribute('aria-pressed') + ':' + __id('digest-btn').disabled; return 1; })()"]
@@ -363,6 +367,85 @@
       ]
     },
     {
+      "id": "zoom-modal",
+      "name": "iOS look: while a card is full screen nothing behind it can be reached",
+      "reach": "iOS look: tap a card's text. Keyboard, Switch Control and VoiceOver stay on the open card (toasts still speak); the close button gives the page back.",
+      "requires": "document.documentElement.classList.contains('ios')",
+      "steps": [
+        ["macro", "net"], ["macro", "made-up-deals"], ["macro", "who-answers"],
+        ["click_first", "#list .summary-btn"],
+        ["wait_js", "document.activeElement.classList.contains('zoom-close')"],
+        ["js", "(() => { const c = document.querySelector('.card.zoomed'); __seen.push(__reach('.card.zoomed'), !c.closest('[inert]'), __id('toast').inert, __id('tour').inert, document.querySelector('.top').inert && __id('tabs').inert); c.querySelector('.zoom-close').focus(); __seen.push(document.activeElement.classList.contains('zoom-close')); return 1; })()"],
+        ["click", ".card.zoomed .zoom-close"],
+        ["wait_js", "!document.querySelector('.card.zoomed') && document.activeElement.classList.contains('summary-btn')"]
+      ],
+      "expect": [
+        "__seen.join() === '0,true,false,false,true,true'",
+        "__inert() === 0 && __reach('#nothing') > 8",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "zoom-modal-unsave",
+      "name": "iOS look: unsaving a full-screen card in Saved closes it and gives the page back",
+      "reach": "iOS look: save a deal, open Saved, tap the card's text, then tap Save (it is on) to take it off. The card leaves the list, and the tab bar and header answer again.",
+      "requires": "document.documentElement.classList.contains('ios')",
+      "steps": [
+        ["macro", "net"], ["macro", "made-up-deals"], ["macro", "who-answers"],
+        ["click_first", "#list .act[data-act=save]"],
+        ["click", ".tab[data-view=saved]"],
+        ["click_first", "#list .summary-btn"],
+        ["wait_js", "document.activeElement.classList.contains('zoom-close')"],
+        ["js", "__seen.push(__cards(), __inert() > 0); 1"],
+        ["click", ".card.zoomed .act[data-act=save]"],
+        ["wait_js", "!document.querySelector('.card.zoomed')"],
+        ["js", "(() => { const t = document.querySelector('.tab[data-view=hot]'), r = t.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); __seen.push(__cards(), !!hit && hit.closest('.tab') === t); return 1; })()"]
+      ],
+      "expect": [
+        "__seen.join() === '1,true,0,true'",
+        "__inert() === 0",
+        "!document.documentElement.classList.contains('zoom-lock')",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "sheet-modal",
+      "name": "iOS look: while the filter sheet is up nothing behind it can be reached, and both ways out give the page back",
+      "reach": "iOS look: tap Filter (#filter-btn), search in the sheet (#q), tap Done (#filters-done); open it again and tap the dimmed page (#sheet-dim).",
+      "requires": "document.documentElement.classList.contains('ios')",
+      "steps": [
+        ["macro", "net"], ["macro", "made-up-deals"], ["macro", "who-answers"],
+        ["click", "#filter-btn"],
+        ["js", "(async () => { await __wait(700); __seen.push(__reach('#filters'), !__id('filters').closest('[inert]'), __id('sheet-dim').inert); return 1; })()"],
+        ["fill", "#q", "soon"],
+        ["wait_js", "__cards() === 1"],
+        ["js", "__seen.push(__reach('#filters')); 1"],
+        ["click", "#filters-done"],
+        ["js", "__seen.push(document.activeElement.id, __inert()); 1"],
+        ["wait_js", "document.getElementById('filters').hidden"],
+        ["click", "#filter-btn"],
+        ["js", "(async () => { await __wait(700); const d = document.elementFromPoint(187, 60); __seen.push(d.id, __inert() > 0); d.click(); await __wait(500); __seen.push(__id('filters').hidden); return 1; })()"]
+      ],
+      "expect": [
+        "__seen.join() === '0,true,false,0,filter-btn,0,sheet-dim,true,true'",
+        "__inert() === 0 && __reach('#nothing') > 5",
+        "__err.length === 0"
+      ]
+    },
+    {
+      "id": "filter-in-place",
+      "name": "Sticker look: the filter panel opens in the page and leaves the rest of it usable",
+      "reach": "Sticker look: tap Filter (#filter-btn). The panel opens under the header, no dim, and the deals below still answer.",
+      "setup": ["localStorage.setItem('lobang:skin','sticker')"],
+      "steps": [["macro", "net"], ["macro", "made-up-deals"], ["macro", "who-answers"], ["click", "#filter-btn"]],
+      "expect": [
+        "!document.documentElement.classList.contains('ios') && !document.getElementById('filters').hidden",
+        "document.getElementById('sheet-dim').hidden && !document.getElementById('filters').hasAttribute('role')",
+        "__inert() === 0 && __reach('#filters') > 8",
+        "__err.length === 0"
+      ]
+    },
+    {
       "id": "tour",
       "name": "Guided tour: open, step, untick, skip",
       "reach": "Tap ? (#tourbtn). Next (#tour-next) / Back (#tour-back) step through; 'Do not show again' (#tour-off); Skip (#tour-skip) closes.",
@@ -439,7 +522,7 @@
       "conditions": ["api-down"],
       "steps": [
         ["macro", "net"],
-        ["js", "(async () => { const c = await caches.open('verify-copy'); await c.put('./deals.json', await fetch('./deals.json')); __down = {'deals.json': 'reject'}; __delay = 300; await __boot(); await __until(() => __cards() > 0 && __toast(), 2500); __seen.push(__cards() > 0, !!__toast(), __id('state').hidden, __id('fresh-text').textContent.startsWith('Updated')); await caches.delete('verify-copy'); return 1; })()"]
+        ["js", "(async () => { await __worker(); const c = await caches.open('verify-copy'); await c.put('./deals.json', await fetch('./deals.json')); __down = {'deals.json': 'reject'}; __delay = 300; await __boot(); await __until(() => __cards() > 0 && __toast(), 2500); __seen.push(__cards() > 0, !!__toast(), __id('state').hidden, __id('fresh-text').textContent.startsWith('Updated')); await caches.delete('verify-copy'); return 1; })()"]
       ],
       "expect": [
         "__seen.join() === 'true,true,true,true'",
@@ -454,7 +537,7 @@
       "conditions": ["api-down"],
       "steps": [
         ["macro", "net"],
-        ["js", "(async () => { const c = await caches.open('verify-copy'); await c.put('./deals.json', await fetch('./deals.json')); __down = {'deals.json': 'reject'}; __delay = 0; await __boot(); await __until(() => __cards() > 0 && __toast(), 2500); __seen.push(__cards() > 0, !!__toast(), __id('state').hidden, __id('fresh-text').textContent.startsWith('Updated')); await caches.delete('verify-copy'); return 1; })()"]
+        ["js", "(async () => { await __worker(); const c = await caches.open('verify-copy'); await c.put('./deals.json', await fetch('./deals.json')); __down = {'deals.json': 'reject'}; __delay = 0; await __boot(); await __until(() => __cards() > 0 && __toast(), 2500); __seen.push(__cards() > 0, !!__toast(), __id('state').hidden, __id('fresh-text').textContent.startsWith('Updated')); await caches.delete('verify-copy'); return 1; })()"]
       ],
       "expect": [
         "__seen.join() === 'true,true,true,true'",

@@ -873,6 +873,21 @@
   // element goes fixed and full screen inside a View Transition, so the browser morphs its box from
   // the list slot to the screen and back. No View Transitions (or reduced motion): it just swaps.
   var zoomed = null;
+  // The zoomed card and the filter sheet are modal: everything beside them, level by level up to
+  // the body, takes no tap, focus or screen reader. Left live: the toast, the dimmed page that
+  // closes the sheet, and the tour, which can open by itself over either one.
+  var behind = [];
+  function lockBehind(modal) {
+    behind.forEach(function (n) { n.inert = false; });
+    behind = [];
+    for (var n = modal; n && n.parentNode && n !== document.body; n = n.parentNode) {
+      [].forEach.call(n.parentNode.children, function (s) {
+        if (s === n || s.inert || s.id === 'toast' || s.id === 'sheet-dim' || s.id === 'tour') return;
+        s.inert = true;
+        behind.push(s);
+      });
+    }
+  }
   function zoomCard(c, open, expand, sb) {
     if (open === !!c.classList.contains('zoomed')) return;
     var swap = function () {
@@ -884,6 +899,7 @@
       c.scrollTop = 0;
       expand(open);
       zoomed = open ? c : null;
+      lockBehind(zoomed);
     };
     var after = function () {
       c.style.removeProperty('view-transition-name');
@@ -937,10 +953,12 @@
         document.documentElement.classList.add('sheet-lock');
         f.setAttribute('role', 'dialog');
         f.setAttribute('aria-modal', 'true');
+        lockBehind(f);
         $('filters-done').focus({ preventScroll: true });
       }
       return;
     }
+    lockBehind(null);   // before the slide, not after it: Done hands focus to the Filter button at once
     var done = function () {
       f.hidden = true;
       f.classList.remove('closing', 'detent-large', 'dragging');
@@ -1212,8 +1230,8 @@
   }
 
   function render() {
-    // A re-render drops an open (zoomed) card from the page; release the scroll lock with it.
-    if (zoomed) { document.documentElement.classList.remove('zoom-lock'); zoomed = null; }
+    // A re-render drops an open (zoomed) card from the page; release its locks with it.
+    if (zoomed) { document.documentElement.classList.remove('zoom-lock'); zoomed = null; lockBehind(null); }
     renderControls();
     var list = $('list');
     clear(list);
