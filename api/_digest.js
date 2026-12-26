@@ -28,9 +28,39 @@ function validBody(b) {
     typeof b.body === 'string' && b.body.length <= BODY_MAX);
 }
 
+// The digest is POSTed to whatever address is stored, and anyone can sign up, so only the
+// browsers' own push services are taken. Same list and check as curfew's api/_store.js.
+const PUSH_HOSTS = new Set([
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'updates.push.services.mozilla.com'
+]);
+const PUSH_SUFFIXES = [
+  '.push.apple.com',            // web.push.apple.com: iOS/Safari
+  '.notify.windows.com',
+  '.push.services.mozilla.com',
+  '.push.microsoft.com'
+];
+
+function allowedPushOrigin(endpoint) {
+  let u;
+  try {
+    u = new URL(endpoint);
+  } catch (e) {
+    return false;
+  }
+  if (u.protocol !== 'https:') return false;
+  // Credentials in the authority make a URL look like a trusted host while the
+  // real target is whatever follows the '@'.
+  if (u.username || u.password) return false;
+  const h = u.hostname.toLowerCase();
+  // Exact match or dot-anchored suffix: a bare suffix would also match "evilnotify.windows.com".
+  return PUSH_HOSTS.has(h) || PUSH_SUFFIXES.some((s) => h.endsWith(s));
+}
+
 function validSub(s) {
-  return !!(s && typeof s.endpoint === 'string' && /^https:\/\//.test(s.endpoint) &&
-    s.endpoint.length < 1024 && s.keys &&
+  return !!(s && typeof s.endpoint === 'string' &&
+    s.endpoint.length < 1024 && allowedPushOrigin(s.endpoint) && s.keys &&
     typeof s.keys.p256dh === 'string' && s.keys.p256dh.length < 256 &&
     typeof s.keys.auth === 'string' && s.keys.auth.length < 256);
 }

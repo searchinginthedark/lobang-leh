@@ -5,7 +5,13 @@
 // push service can use), keyed by a hash of the endpoint. A 200 is what the page shows as "on",
 // sent only once the store confirms the write.
 const { cmd, configured } = require('./_redis');
+const { limiter } = require('./_limit');
 const D = require('./_digest');
+
+// Anyone may sign up, and a sign-up spends 2 commands of a database several apps share.
+// Checked last, so a request that is turned away for its shape is never counted.
+const allow = limiter();
+const tooMany = (res) => res.status(429).json({ error: 'too_many_calls' });
 
 function body(req) {
   if (req.body && typeof req.body === 'object') return req.body;
@@ -20,6 +26,7 @@ module.exports = async (req, res) => {
 
   if (req.method === 'DELETE') {
     if (typeof b.endpoint !== 'string' || b.endpoint.length > 1024) return res.status(400).json({ error: 'bad_endpoint' });
+    if (!allow(req)) return tooMany(res);
     try {
       await cmd('HDEL', D.KEYS.subs, D.subId(b.endpoint));
     } catch (e) {
@@ -29,6 +36,7 @@ module.exports = async (req, res) => {
   }
 
   if (!D.validSub(b.sub)) return res.status(400).json({ error: 'bad_subscription' });
+  if (!allow(req)) return tooMany(res);
   const id = D.subId(b.sub.endpoint);
   try {
     // Fail closed at the cap rather than evicting someone else's phone.
@@ -42,3 +50,4 @@ module.exports = async (req, res) => {
   }
   return res.status(200).json({ ok: true });
 };
+module.exports._allow = allow; // for tests

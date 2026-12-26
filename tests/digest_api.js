@@ -87,9 +87,9 @@ const B = { day: '2026-10-22', title: '3 new lobangs today', body: '• a\n• b
   assert.strictEqual(out.sent, 0);
 
   // subscription validation and stable ids
-  assert.ok(D.validSub({ endpoint: 'https://x', keys: { p256dh: 'p', auth: 'a' } }));
-  assert.ok(!D.validSub({ endpoint: 'http://x', keys: { p256dh: 'p', auth: 'a' } }));
-  assert.ok(!D.validSub({ endpoint: 'https://x' }));
+  assert.ok(D.validSub({ endpoint: 'https://web.push.apple.com/x', keys: { p256dh: 'p', auth: 'a' } }));
+  assert.ok(!D.validSub({ endpoint: 'http://web.push.apple.com/x', keys: { p256dh: 'p', auth: 'a' } }));
+  assert.ok(!D.validSub({ endpoint: 'https://web.push.apple.com/x' }));
   assert.strictEqual(D.subId('https://x'), D.subId('https://x'));
   assert.strictEqual(D.subId('https://x').length, 24);
 
