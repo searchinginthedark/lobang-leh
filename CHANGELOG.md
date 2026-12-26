@@ -1,3 +1,7 @@
+## v2026.12.26
+
+- feat: limit sign-up calls, take only real push services
+
 ## v2026.12.25.3
 
 - fix: nothing behind the zoomed card or the filter sheet can be reached
