@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generated_at": "2026-12-27T08:01:19+08:00",
+  "generated_at": "2026-12-27T12:01:04+08:00",
   "model": "potion-retrieval-32M/pca256/int8",
   "dim": 256,
   "vectors": [
